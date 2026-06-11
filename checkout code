@@ -1,1 +1,80 @@
+# Version 2: Amazon Checkout with Advanced Coupon System
+
+# Define available items and their prices
+available_items = {
+    "1": {"name": "Smartphone", "price": 700.00, "category": "Electronics"},
+    "2": {"name": "Headphones", "price": 150.00, "category": "Electronics"},
+    "3": {"name": "Smartwatch", "price": 300.00, "category": "Electronics"},
+    "4": {"name": "Charger", "price": 30.00, "category": "Accessories"},
+    "5": {"name": "Backpack", "price": 50.00, "category": "Accessories"}
+}
+
+# Define available coupons with different types and rules
+coupons = {
+    "SAVE10": {
+        "type": "group",
+        "target": "all",
+        "discount": 0.10,
+        "desc": "10% off your entire order"
+    },
+    "TECH20": {
+        "type": "group",
+        "target": "Electronics",
+        "discount": 0.20,
+        "desc": "20% off all Electronics"
+    },
+    "PHONE50": {
+        "type": "solo",
+        "target": "Smartphone",
+        "discount": 50.00,
+        "desc": "$50.00 off a Smartphone"
+    }
+}
+
+TAX_RATE = 0.08  # 8% tax rate
+customer_cart = {}
+
+print("--- Available Items ---")
+for item_id, details in available_items.items():
+    print(f"{item_id}. {details['name']} (${details['price']:.2f}) [{details['category']}]")
+print("-----------------------")
+
+# Step 1: Add items to cart
+while True:
+    item_choice = input("Enter item number to add to cart (or 'done' to finish): ").strip().lower()
+    if item_choice == 'done':
+        break
+
+    if item_choice in available_items:
+        try:
+            quantity = int(input(f"Enter quantity for {available_items[item_choice]['name']}: "))
+            if quantity > 0:
+                item_name = available_items[item_choice]['name']
+                customer_cart[item_name] = customer_cart.get(item_name, 0) + quantity
+                print(f"{quantity}x {item_name} added to cart.")
+            else:
+                print("Quantity must be greater than 0.")
+        except ValueError:
+            print("Invalid quantity. Please enter a number.")
+    else:
+        print("Invalid item number. Please try again.")
+
+# Step 2: Apply a Coupon
+applied_coupon = None
+applied_coupon_code = ""
+
+if customer_cart:
+    print("\n--- Available Coupons ---")
+    for code, info in coupons.items():
+        print(f"- {code}: {info['desc']}")
+    print("-------------------------")
+
+    coupon_input = input("Enter a coupon code (or press Enter to skip): ").strip().upper()
+    if coupon_input in coupons:
+        applied_coupon = coupons[coupon_input]
+        applied_coupon_code = coupon_input
+        print(f"Coupon '{coupon_input}' applied successfully!")
+    elif coupon_input != "":
+        print("Invalid coupon code. Proceeding without discount")
+
 
