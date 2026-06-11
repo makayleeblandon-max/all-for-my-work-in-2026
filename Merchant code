@@ -1,0 +1,205 @@
+import random
+import pandas as pd
+import numpy as np
+
+# --- 0. SETUP DUMMY DATA (For demonstration) ---
+data = {
+    'item_name': [f'Item_{i}' for i in range(50)],
+    'category': random.choices(['Weapon', 'Armor', 'Potion', 'Scroll'], k=50),
+    'base_cost': [random.randint(50, 500) for _ in range(50)],
+    'quantity': [random.randint(10, 30) for _ in range(50)],
+    'initial_quantity': []
+}
+data['initial_quantity'] = data['quantity'].copy()
+inventory_data = pd.DataFrame(data)
+
+# --- CUSTOMER CLASS ---
+class Customer:
+    def __init__(self, name):
+        self.name = name
+        self.budget = random.randint(1000, 5000)
+        categories = ['Weapon', 'Armor', 'Potion', 'Scroll']
+        self.preference = random.choice(categories)
+        remaining_cats = [c for c in categories if c != self.preference]
+        self.dislike = random.choice(remaining_cats)
+        self.inventory = []
+
+    def __repr__(self):
+        return f"{self.name} (Budget: {self.budget}, Pref: {self.preference})"
+
+# --- SHOP CLASS WITH REPUTATION & CAPACITY ---
+class Shop:
+    def __init__(self, df, max_capacity=500, daily_storage_cost=5):
+        self.inventory = df
+        self.reputation = 50 # Starts neutral (0-100 scale)
+        self.lifetime_sales = 0
+        self.bandits_repelled = 0
+        self.max_capacity = max_capacity
+        self.daily_storage_cost = daily_storage_cost
+        self.total_storage_fees_paid = 0
+
+    def adjust_reputation(self, amount):
+        """Adjusts reputation, clamping it between 0 and 100."""
+        self.reputation = max(0, min(100, self.reputation + amount))
+
+    def get_dynamic_price(self, idx):
+        """Calculates price based on scarcity, adjusted by shop reputation."""
+        base = self.inventory.loc[idx, 'base_cost']
+        initial = self.inventory.loc[idx, 'initial_quantity']
+        current = max(1, self.inventory.loc[idx, 'quantity'])
+
+        # Scarcity multiplier
+        stock_ratio = current / initial
+        if stock_ratio < 0.2:
+            scarcity_factor = 1 + (2 * (1 - stock_ratio))
+        else:
+            scarcity_factor = 1 + (0.5 * (1 - stock_ratio))
+
+        # Reputation multiplier
+        rep_modifier = 1.0 + ((self.reputation - 50) * 0.005)
+        volatility = random.uniform(0.9, 1.1)
+
+        return round(base * scarcity_factor * rep_modifier * volatility)
+
+    def simulate_purchase(self, customer, num_trials=5):
+        """Simulate a customer trying to buy items or barter."""
+        for _ in range(num_trials):
+            idx = random.randint(0, len(self.inventory)-1)
+            item = self.inventory.loc[idx]
+            price = self.get_dynamic_price(idx)
+
+            # PURCHASE LOGIC
+            if item['quantity'] > 0:
+                if item['category'] == customer.dislike:
+                    self.adjust_reputation(-1)
+                    continue
+
+                # Standard Purchase
+                if customer.budget >= price:
+                    customer.budget -= price
+                    self.inventory.loc[idx, 'quantity'] -= 1
+                    customer.inventory.append(item['item_name'])
+                    self.lifetime_sales += 1
+                    self.adjust_reputation(0.5)
+                    return {
+                        'customer': customer.name,
+                        'item': item['item_name'],
+                        'price': price,
+                        'status': 'Sold'
+                    }
+
+                # BARTER/QUEST LOGIC (If budget is too low)
+                else:
+                    quest_success_chance = 0.6 + (self.reputation / 200) # Higher rep = better chance
+
+                    # 40% chance of succeeding at the quest/service
+                    if random.random() <= quest_success_chance:
+                        self.inventory.loc[idx, 'quantity'] -= 1
+                        customer.inventory.append(item['item_name'])
+                        self.lifetime_sales += 1
+
+                        # Boost reputation significantly for helping a "poor" customer
+                        self.adjust_reputation(3.0)
+                        return {
+                            'customer': customer.name,
+                            'item': item['item_name'],
+                            'price': 0, # Bartered
+                            'status': 'Bartered (Quest)'
+                        }
+                    else:
+                        # Quest failed, no item traded
+                        self.adjust_reputation(-0.5) # Slight drop for unresolved quests
+                        return {
+                            'customer': customer.name,
+                            'item': item['item_name'],
+                            'price': 0,
+                            'status': 'Barter Failed'
+                        }
+
+        return None
+
+    def charge_daily_storage(self):
+        """Charges a fee based on the total number of items currently in stock."""
+        current_total_stock = self.inventory['quantity'].sum()
+        total_fee = current_total_stock * self.daily_storage_cost
+        self.total_storage_fees_paid += total_fee
+        return total_fee
+
+    def check_capacity(self):
+        """Checks if current stock exceeds maximum capacity."""
+        current_total_stock = self.inventory['quantity'].sum()
+        if current_total_stock > self.max_capacity:
+            excess = current_total_stock - self.max_capacity
+            self.inventory['quantity'] = self.inventory['quantity'] * (self.max_capacity / current_total_stock)
+            self.inventory['quantity'] = np.floor(self.inventory['quantity']).astype(int)
+            return f"Capacity exceeded! {excess} items spoiled/discarded to fit storage limits. (Stock capped at {self.max_capacity})"
+        return None
+
+    def trigger_event(self):
+        """Random world events triggered by reputation."""
+        bandit_chance = max(5, 30 - self.reputation)
+        if random.randint(1, 100) <= bandit_chance:
+            if self.reputation > 30 and self.lifetime_sales > 10:
+                self.bandits_repelled += 1
+                self.adjust_reputation(2)
+                return "Bandits attempted to raid your shop, but local heroes drove them off! (Reputation ↑)"
+            else:
+                stolen_gold = random.randint(100, 500)
+                self.adjust_reputation(-5)
+                return f"Bandits raided your shop! You lost {stolen_gold} gold and inventory was damaged. (Reputation ↓)"
+        return None
+
+# --- EXECUTION & SIMULATION ---
+print("Initializing Simulation...")
+shop = Shop(inventory_data, max_capacity=350, daily_storage_cost=3)
+customers = [Customer(f"Char_{i}") for i in range(15)]
+session_log = []
+
+print(f"Shop initialized. Initial Reputation: {shop.reputation}")
+print(f"Storage limit: {shop.max_capacity} items | Storage fee: {shop.daily_storage_cost} gold per item")
+
+# --- RUN 100 SHOPPING ATTEMPTS ---
+for i in range(100):
+    cust = random.choice(customers)
+    result = shop.simulate_purchase(cust)
+    if result:
+        session_log.append(result)
+
+    # Trigger event checks
+    event = shop.trigger_event()
+    if event:
+        session_log.append({'customer': 'Event', 'item': 'N/A', 'price': 0, 'status': event})
+
+    # Progress Update
+    if (i + 1) % 25 == 0:
+        fee = shop.charge_daily_storage()
+        session_log.append({'customer': 'Storage System', 'item': 'N/A', 'price': fee, 'status': 'Fee Paid'})
+
+        cap_status = shop.check_capacity()
+        if cap_status:
+            session_log.append({'customer': 'Storage System', 'item': 'N/A', 'price': 0, 'status': cap_status})
+
+    print(f" > Simulation step {i+1}/100 complete. Current Rep: {shop.reputation} | Stock: {shop.inventory['quantity'].sum()}")
+
+# --- CALCULATE METRICS ---
+results_df = pd.DataFrame(session_log)
+sales_df = results_df[results_df['status'].isin(['Sold', 'Bartered (Quest)'])]
+final_stock = shop.inventory['quantity'].sum()
+total_rev = results_df[results_df['status'] == 'Sold']['price'].sum()
+total_storage_fees = shop.total_storage_fees_paid
+
+# --- FINAL REPORT ---
+print("\n" + "="*50)
+print(" RPG SHOP SIMULATION REPORT (WITH BARTER SYSTEM) ")
+print("="*50)
+print(f"Final Reputation: {shop.reputation}/100")
+print(f"Total Revenue: {total_rev:,.2f} gold")
+print(f"Storage Fees Paid: {total_storage_fees:,.2f} gold")
+print(f"Net Earnings: {(total_rev - total_storage_fees):,.2f} gold")
+print(f"Total Transactions (Sales + Barters): {len(sales_df)}")
+print(f"Remaining Stock: {final_stock} units")
+print(f"Bandit Raids Defended: {shop.bandits_repelled}")
+print("-" * 50)
+if not sales_df.empty:
+    print(f"Top Moving Item: {sales_df['item'].mode()[0]}")
+print("="*50)
