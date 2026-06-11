@@ -1,1 +1,77 @@
 
+import time
+import sys
+
+class Tamagotchi:
+    def __init__(self, name):
+        self.name = name
+        self.happiness = 50
+        self.energy = 50
+        self.alive = True
+
+    def status(self):
+        print(f"\n--- {self.name}'s Status ---")
+        print(f"Happiness: {self.happiness}/100")
+        0.
+        
+        print(f"Energy: {self.energy}/100")
+        print("--------------------------")
+        self.check_vitals()
+
+    def play(self):
+        if self.energy >= 20:
+            self.happiness += 30
+            self.energy -= 20
+            print(f"{self.name} is playing and happy! Happiness increased, energy decreased.")
+        else:
+            print(f"{self.name} is too tired to play.")
+        self.update_stats()
+
+    def sleep(self):
+        self.energy += 40
+        self.happiness -= 10 # Gets bored while sleeping
+        print(f"{self.name} is sleeping. Energy increased, but is a little bored now.")
+        self.update_stats()
+
+    def feed(self):
+        self.energy += 10
+        self.happiness += 5
+        print(f"{self.name} has been fed. Energy and happiness increased slightly.")
+        self.update_stats()
+
+    def update_stats(self):
+        # Cap stats between 0 and 100
+        self.happiness = max(0, min(100, self.happiness))
+        self.energy = max(0, min(100, self.energy))
+        self.check_vitals()
+
+    def check_vitals(self):
+        if self.happiness <= 0 or self.energy <= 0:
+            print(f"\nOh no! {self.name} died due to neglect or exhaustion.")
+            self.alive = False
+
+def run_game():
+    name = input("What would you like to name your Tamagotchi? ")
+    pet = Tamagotchi(name)
+
+    while pet.alive:
+        pet.status()
+        action = input("Choose an action (play, sleep, feed, quit): ").lower()
+
+        if action == "play":
+            pet.play()
+        elif action == "sleep":
+            pet.sleep()
+        elif action == "feed":
+            pet.feed()
+        elif action == "quit":
+            print("Exiting game.")
+            sys.exit()
+        else:
+            print("Invalid action. Please choose again.")
+        
+        # Simulate passage of time
+        time.sleep(1) # Simple delay
+
+if __name__ == "__main__":
+    run_game()
